@@ -121,6 +121,12 @@ function normalizeTikTok(data: any, handle: string): ProfileData {
 
 function normalizeInstagram(data: any, handle: string): ProfileData {
   const user = data.user || data;
+  const reelStats = extractReelStats(user);
+  
+  const bioLinks: string[] = [];
+  if (user.bio_links) bioLinks.push(...user.bio_links.map((l: any) => l.url || l));
+  else if (user.external_url) bioLinks.push(user.external_url);
+  else if (user.externalUrl) bioLinks.push(user.externalUrl);
 
   return {
     platform: "instagram",
@@ -136,6 +142,9 @@ function normalizeInstagram(data: any, handle: string): ProfileData {
     likes: 0,
     verified: user.is_verified || user.isVerified || false,
     profileUrl: `https://www.instagram.com/${user.username || handle}/`,
+    category: user.category_name || user.category || "",
+    bioLinks,
+    ...reelStats,
   };
 }
 
