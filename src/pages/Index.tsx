@@ -95,7 +95,14 @@ const Index = () => {
         )}
 
         {/* Profile Result */}
-        {profile && <ProfileCard profile={profile} />}
+        {profile && (
+          <>
+            <ProfileCard profile={profile} />
+            <div className="mt-6">
+              <AnalysisCard profile={profile} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
