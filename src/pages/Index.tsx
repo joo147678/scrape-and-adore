@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { scrapeProfile, ProfileData } from "@/lib/scrapeCreators";
 import ProfileCard from "@/components/ProfileCard";
+import AnalysisCard from "@/components/AnalysisCard";
 import { Search, Loader2, Zap } from "lucide-react";
 
 const Index = () => {
