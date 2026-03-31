@@ -166,7 +166,8 @@ export async function scrapeProfile(input: string): Promise<ProfileData> {
     throw new Error(`فشل في جلب البيانات: ${response.status} - ${err}`);
   }
 
-  const data = await response.json();
+  const json = await response.json();
+  const data = json.data || json;
 
   if (platform === "tiktok") {
     return normalizeTikTok(data, handle);
