@@ -47,9 +47,57 @@ function parsePlatformAndHandle(input: string): { platform: Platform; handle: st
   throw new Error("يرجى إدخال رابط بروفايل انستجرام أو تيكتوك صالح");
 }
 
+function extractReelStats(data: any) {
+  const media = data?.edge_owner_to_timeline_media?.edges
+    || data?.reels || data?.media || data?.videos || [];
+  
+  const items = Array.isArray(media) ? media.map((e: any) => e?.node || e) : [];
+  
+  if (items.length === 0) return { avgReelViews: 0, avgReelLikes: 0, avgReelComments: 0, topVideoByViews: null, topVideoByEngagement: null, topVideoTypes: [] };
+
+  let totalViews = 0, totalLikes = 0, totalComments = 0;
+  let maxViews = { caption: "", views: 0, url: "" };
+  let maxEngagement = { caption: "", engagement: 0, url: "" };
+  const typeCounts: Record<string, number> = {};
+
+  items.forEach((item: any) => {
+    const views = item.video_view_count || item.play_count || item.playCount || item.views || 0;
+    const likes = item.edge_media_preview_like?.count || item.like_count || item.likeCount || item.likes || 0;
+    const comments = item.edge_media_to_comment?.count || item.comment_count || item.commentCount || item.comments || 0;
+    const caption = item.edge_media_to_caption?.edges?.[0]?.node?.text || item.caption?.text || item.caption || item.desc || "";
+    const shortcode = item.shortcode || item.code || "";
+    const url = item.url || (shortcode ? `https://www.instagram.com/reel/${shortcode}/` : "");
+    const type = item.__typename || item.media_type || item.type || "unknown";
+
+    totalViews += views;
+    totalLikes += likes;
+    totalComments += comments;
+
+    const engagement = likes + comments;
+    if (views > maxViews.views) maxViews = { caption: caption.slice(0, 80), views, url };
+    if (engagement > maxEngagement.engagement) maxEngagement = { caption: caption.slice(0, 80), engagement, url };
+
+    const label = type === "GraphVideo" || type === "video" || type === 2 ? "فيديو" : type === "GraphImage" || type === "image" || type === 1 ? "صورة" : type === "GraphSidecar" || type === "carousel" || type === 8 ? "كاروسيل" : "أخرى";
+    typeCounts[label] = (typeCounts[label] || 0) + 1;
+  });
+
+  const count = items.length;
+  const topVideoTypes = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`);
+
+  return {
+    avgReelViews: Math.round(totalViews / count),
+    avgReelLikes: Math.round(totalLikes / count),
+    avgReelComments: Math.round(totalComments / count),
+    topVideoByViews: maxViews.views > 0 ? maxViews : null,
+    topVideoByEngagement: maxEngagement.engagement > 0 ? maxEngagement : null,
+    topVideoTypes,
+  };
+}
+
 function normalizeTikTok(data: any, handle: string): ProfileData {
   const user = data.user || data;
   const stats = data.stats || {};
+  const reelStats = extractReelStats(data);
 
   return {
     platform: "tiktok",
@@ -65,6 +113,9 @@ function normalizeTikTok(data: any, handle: string): ProfileData {
     likes: stats.heartCount || stats.heart || 0,
     verified: user.verified || false,
     profileUrl: `https://www.tiktok.com/@${user.uniqueId || handle}`,
+    category: user.category || "",
+    bioLinks: user.bioLink?.link ? [user.bioLink.link] : [],
+    ...reelStats,
   };
 }
 
