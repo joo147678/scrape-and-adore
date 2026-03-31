@@ -7,7 +7,6 @@ export interface ProfileData {
   platform: Platform;
   handle: string;
   raw: any;
-  // Normalized fields
   username: string;
   displayName: string;
   avatar: string;
@@ -18,6 +17,14 @@ export interface ProfileData {
   likes: number;
   verified: boolean;
   profileUrl: string;
+  category: string;
+  bioLinks: string[];
+  avgReelViews: number;
+  avgReelLikes: number;
+  avgReelComments: number;
+  topVideoByViews: { caption: string; views: number; url: string } | null;
+  topVideoByEngagement: { caption: string; engagement: number; url: string } | null;
+  topVideoTypes: string[];
 }
 
 function parsePlatformAndHandle(input: string): { platform: Platform; handle: string } {
