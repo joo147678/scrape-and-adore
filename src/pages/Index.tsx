@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { scrapeProfile, ProfileData } from "@/lib/scrapeCreators";
 import ProfileCard from "@/components/ProfileCard";
+import AnalysisCard from "@/components/AnalysisCard";
 import { Search, Loader2, Zap } from "lucide-react";
 
 const Index = () => {
@@ -94,7 +95,14 @@ const Index = () => {
         )}
 
         {/* Profile Result */}
-        {profile && <ProfileCard profile={profile} />}
+        {profile && (
+          <>
+            <ProfileCard profile={profile} />
+            <div className="mt-6">
+              <AnalysisCard profile={profile} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
