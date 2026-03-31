@@ -1,5 +1,5 @@
 import { ProfileData, formatNumber } from "@/lib/scrapeCreators";
-import { BadgeCheck, Heart, Users, UserPlus, Video, Image } from "lucide-react";
+import { BadgeCheck, Heart, Users, UserPlus, Video, Image, Link, Eye, MessageCircle, Tag, Play, TrendingUp } from "lucide-react";
 
 interface ProfileCardProps {
   profile: ProfileData;
@@ -10,6 +10,13 @@ const StatItem = ({ icon: Icon, label, value }: { icon: any; label: string; valu
     <Icon className="h-5 w-5 text-primary" />
     <span className="text-2xl font-bold text-foreground font-mono">{value}</span>
     <span className="text-xs text-muted-foreground uppercase tracking-wider">{label}</span>
+  </div>
+);
+
+const InfoRow = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex justify-between items-start py-3 border-b border-border last:border-0">
+    <span className="text-sm text-muted-foreground">{label}</span>
+    <span className="text-sm text-foreground font-medium text-left max-w-[60%] break-words" dir="ltr">{value || "—"}</span>
   </div>
 );
 
@@ -45,11 +52,6 @@ const ProfileCard = ({ profile }: ProfileCardProps) => {
             </span>
           </div>
         </div>
-        {profile.bio && (
-          <p className="mt-4 text-sm text-secondary-foreground leading-relaxed border-t border-border pt-4">
-            {profile.bio}
-          </p>
-        )}
       </div>
 
       {/* Stats Grid */}
@@ -66,15 +68,119 @@ const ProfileCard = ({ profile }: ProfileCardProps) => {
         )}
       </div>
 
-      {/* Raw Data */}
-      <details className="bg-card border border-border rounded-xl overflow-hidden">
-        <summary className="px-5 py-3 cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-          عرض البيانات الخام (JSON)
-        </summary>
-        <pre className="p-5 text-xs text-secondary-foreground font-mono overflow-auto max-h-96 border-t border-border bg-muted/30" dir="ltr">
-          {JSON.stringify(profile.raw, null, 2)}
-        </pre>
-      </details>
+      {/* Basic Info */}
+      <div className="bg-card border border-border rounded-xl p-5">
+        <h3 className="text-sm font-semibold text-primary uppercase tracking-wider mb-3 flex items-center gap-2">
+          <Tag className="h-4 w-4" />
+          معلومات البروفايل
+        </h3>
+        <InfoRow label="اسم المستخدم" value={`@${profile.username}`} />
+        <InfoRow label="الاسم الكامل" value={profile.displayName} />
+        <InfoRow label="الوصف (Bio)" value={profile.bio} />
+        <InfoRow label="التصنيف" value={profile.category} />
+      </div>
+
+      {/* Bio Links */}
+      {profile.bioLinks.length > 0 && (
+        <div className="bg-card border border-border rounded-xl p-5">
+          <h3 className="text-sm font-semibold text-primary uppercase tracking-wider mb-3 flex items-center gap-2">
+            <Link className="h-4 w-4" />
+            روابط البايو
+          </h3>
+          <div className="space-y-2">
+            {profile.bioLinks.map((link, i) => (
+              <a
+                key={i}
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block text-sm text-accent hover:underline font-mono truncate"
+                dir="ltr"
+              >
+                {link}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Reel Performance */}
+      {(profile.avgReelViews > 0 || profile.avgReelLikes > 0) && (
+        <div className="bg-card border border-border rounded-xl p-5">
+          <h3 className="text-sm font-semibold text-primary uppercase tracking-wider mb-3 flex items-center gap-2">
+            <Play className="h-4 w-4" />
+            متوسط أداء الفيديوهات
+          </h3>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="text-center p-3 bg-muted/30 rounded-lg">
+              <Eye className="h-4 w-4 text-primary mx-auto mb-1" />
+              <p className="text-lg font-bold font-mono text-foreground">{formatNumber(profile.avgReelViews)}</p>
+              <p className="text-xs text-muted-foreground">مشاهدات</p>
+            </div>
+            <div className="text-center p-3 bg-muted/30 rounded-lg">
+              <Heart className="h-4 w-4 text-primary mx-auto mb-1" />
+              <p className="text-lg font-bold font-mono text-foreground">{formatNumber(profile.avgReelLikes)}</p>
+              <p className="text-xs text-muted-foreground">إعجابات</p>
+            </div>
+            <div className="text-center p-3 bg-muted/30 rounded-lg">
+              <MessageCircle className="h-4 w-4 text-primary mx-auto mb-1" />
+              <p className="text-lg font-bold font-mono text-foreground">{formatNumber(profile.avgReelComments)}</p>
+              <p className="text-xs text-muted-foreground">تعليقات</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top Videos */}
+      {(profile.topVideoByViews || profile.topVideoByEngagement) && (
+        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+          <h3 className="text-sm font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
+            <TrendingUp className="h-4 w-4" />
+            أعلى الفيديوهات أداءً
+          </h3>
+          {profile.topVideoByViews && (
+            <div className="p-3 bg-muted/30 rounded-lg">
+              <p className="text-xs text-muted-foreground mb-1">🏆 أكثر مشاهدات</p>
+              <p className="text-sm text-foreground mb-1">{profile.topVideoByViews.caption || "بدون وصف"}</p>
+              <p className="text-xs font-mono text-primary">{formatNumber(profile.topVideoByViews.views)} مشاهدة</p>
+              {profile.topVideoByViews.url && (
+                <a href={profile.topVideoByViews.url} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline mt-1 block" dir="ltr">
+                  مشاهدة الفيديو ←
+                </a>
+              )}
+            </div>
+          )}
+          {profile.topVideoByEngagement && (
+            <div className="p-3 bg-muted/30 rounded-lg">
+              <p className="text-xs text-muted-foreground mb-1">🔥 أعلى تفاعل</p>
+              <p className="text-sm text-foreground mb-1">{profile.topVideoByEngagement.caption || "بدون وصف"}</p>
+              <p className="text-xs font-mono text-primary">{formatNumber(profile.topVideoByEngagement.engagement)} تفاعل</p>
+              {profile.topVideoByEngagement.url && (
+                <a href={profile.topVideoByEngagement.url} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline mt-1 block" dir="ltr">
+                  مشاهدة الفيديو ←
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Video Types */}
+      {profile.topVideoTypes.length > 0 && (
+        <div className="bg-card border border-border rounded-xl p-5">
+          <h3 className="text-sm font-semibold text-primary uppercase tracking-wider mb-3 flex items-center gap-2">
+            <Video className="h-4 w-4" />
+            نوعية المحتوى
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {profile.topVideoTypes.map((type, i) => (
+              <span key={i} className="px-3 py-1 bg-primary/10 border border-primary/20 rounded-full text-xs font-medium text-primary">
+                {type}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Profile Link */}
       <a
