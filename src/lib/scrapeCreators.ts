@@ -114,7 +114,7 @@ async function fetchAllInstagramPosts(handle: string): Promise<VideoItem[]> {
   const allVideos: VideoItem[] = [];
   let maxId: string | null = null;
   let hasMore = true;
-  const MAX_PAGES = 20;
+  const MAX_PAGES = 5;
   let page = 0;
 
   while (hasMore && page < MAX_PAGES) {
