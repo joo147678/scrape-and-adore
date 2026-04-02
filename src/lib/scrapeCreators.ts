@@ -162,7 +162,7 @@ async function fetchAllInstagramPosts(handle: string): Promise<VideoItem[]> {
 async function fetchAllInstagramReels(handle: string, allVideos: VideoItem[]): Promise<void> {
   let maxId: string | null = null;
   let hasMore = true;
-  const MAX_PAGES = 20;
+  const MAX_PAGES = 5;
   let page = 0;
   const existingUrls = new Set(allVideos.map(v => v.url));
 
