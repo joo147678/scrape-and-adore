@@ -68,6 +68,15 @@ const ProfileCard = ({ profile }: ProfileCardProps) => {
         )}
       </div>
 
+      {/* Total Videos Fetched */}
+      {profile.totalVideosFetched > 0 && (
+        <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 text-center">
+          <p className="text-sm text-primary font-semibold">
+            📹 تم جلب وتحليل {profile.totalVideosFetched} فيديو/منشور من الاكونت بالكامل
+          </p>
+        </div>
+      )}
+
       {/* Basic Info */}
       <div className="bg-card border border-border rounded-xl p-5">
         <h3 className="text-sm font-semibold text-primary uppercase tracking-wider mb-3 flex items-center gap-2">
