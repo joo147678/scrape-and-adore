@@ -3,6 +3,17 @@ const API_KEY = "exyopN9jRqVrRm3EL390PpZV3422";
 
 export type Platform = "tiktok" | "instagram";
 
+export interface VideoItem {
+  caption: string;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  url: string;
+  type: string;
+  createdAt: number;
+}
+
 export interface ProfileData {
   platform: Platform;
   handle: string;
@@ -25,63 +36,200 @@ export interface ProfileData {
   topVideoByViews: { caption: string; views: number; url: string } | null;
   topVideoByEngagement: { caption: string; engagement: number; url: string } | null;
   topVideoTypes: string[];
+  allVideos: VideoItem[];
+  totalVideosFetched: number;
 }
 
 function parsePlatformAndHandle(input: string): { platform: Platform; handle: string } {
   const cleaned = input.trim().replace(/\/+$/, "");
 
-  // TikTok URL
   if (cleaned.includes("tiktok.com")) {
     const match = cleaned.match(/tiktok\.com\/@?([^/?&#]+)/);
     if (match) return { platform: "tiktok", handle: match[1] };
   }
 
-  // Instagram URL
   if (cleaned.includes("instagram.com")) {
     const match = cleaned.match(/instagram\.com\/([^/?&#]+)/);
     if (match) return { platform: "instagram", handle: match[1] };
   }
 
-  // Plain handle with @ prefix
-  const handle = cleaned.replace(/^@/, "");
   throw new Error("يرجى إدخال رابط بروفايل انستجرام أو تيكتوك صالح");
 }
 
-function extractReelStats(data: any) {
-  const media = data?.edge_owner_to_timeline_media?.edges
-    || data?.reels || data?.media || data?.videos || [];
-  
-  const items = Array.isArray(media) ? media.map((e: any) => e?.node || e) : [];
-  
-  if (items.length === 0) return { avgReelViews: 0, avgReelLikes: 0, avgReelComments: 0, topVideoByViews: null, topVideoByEngagement: null, topVideoTypes: [] };
+async function fetchWithKey(url: string) {
+  const response = await fetch(url, { headers: { "x-api-key": API_KEY } });
+  if (!response.ok) {
+    const err = await response.text();
+    throw new Error(`فشل في جلب البيانات: ${response.status} - ${err}`);
+  }
+  return response.json();
+}
+
+// Fetch ALL TikTok videos with cursor pagination
+async function fetchAllTikTokVideos(handle: string): Promise<VideoItem[]> {
+  const allVideos: VideoItem[] = [];
+  let cursor: string | null = null;
+  let hasMore = true;
+  const MAX_PAGES = 20; // Safety limit
+  let page = 0;
+
+  while (hasMore && page < MAX_PAGES) {
+    const url = cursor
+      ? `${API_BASE}/v3/tiktok/profile/videos?handle=${encodeURIComponent(handle)}&cursor=${encodeURIComponent(cursor)}`
+      : `${API_BASE}/v3/tiktok/profile/videos?handle=${encodeURIComponent(handle)}`;
+
+    try {
+      const json = await fetchWithKey(url);
+      const data = json.data || json;
+      const videos = data.aweme_list || data.itemList || [];
+
+      for (const v of videos) {
+        const stats = v.statistics || v.stats || {};
+        allVideos.push({
+          caption: v.desc || v.title || "",
+          views: stats.play_count || stats.playCount || v.play_count || 0,
+          likes: stats.digg_count || stats.diggCount || v.digg_count || 0,
+          comments: stats.comment_count || stats.commentCount || v.comment_count || 0,
+          shares: stats.share_count || stats.shareCount || v.share_count || 0,
+          url: `https://www.tiktok.com/@${handle}/video/${v.aweme_id || v.id || ""}`,
+          type: "فيديو",
+          createdAt: v.create_time || 0,
+        });
+      }
+
+      cursor = data.cursor || data.nextCursor || null;
+      hasMore = (data.has_more === true || data.hasMore === true) && cursor !== null && videos.length > 0;
+      page++;
+    } catch (e) {
+      console.error("Error fetching TikTok videos page:", page, e);
+      break;
+    }
+  }
+
+  return allVideos;
+}
+
+// Fetch ALL Instagram posts with pagination
+async function fetchAllInstagramPosts(handle: string): Promise<VideoItem[]> {
+  const allVideos: VideoItem[] = [];
+  let maxId: string | null = null;
+  let hasMore = true;
+  const MAX_PAGES = 20;
+  let page = 0;
+
+  while (hasMore && page < MAX_PAGES) {
+    const url = maxId
+      ? `${API_BASE}/v2/instagram/user/posts?handle=${encodeURIComponent(handle)}&max_id=${encodeURIComponent(maxId)}`
+      : `${API_BASE}/v2/instagram/user/posts?handle=${encodeURIComponent(handle)}`;
+
+    try {
+      const json = await fetchWithKey(url);
+      const data = json.data || json;
+      const items = data.items || [];
+
+      for (const item of items) {
+        const mediaType = item.media_type;
+        const typeLabel = mediaType === 2 ? "فيديو" : mediaType === 1 ? "صورة" : mediaType === 8 ? "كاروسيل" : "أخرى";
+        
+        allVideos.push({
+          caption: item.caption?.text || "",
+          views: item.play_count || item.ig_play_count || item.view_count || 0,
+          likes: item.like_count || 0,
+          comments: item.comment_count || 0,
+          shares: item.share_count || item.reshare_count || 0,
+          url: item.url || `https://www.instagram.com/p/${item.code || item.shortcode || ""}/`,
+          type: typeLabel,
+          createdAt: item.taken_at || 0,
+        });
+      }
+
+      maxId = data.next_max_id || null;
+      hasMore = (data.more_available === true) && maxId !== null && items.length > 0;
+      page++;
+    } catch (e) {
+      console.error("Error fetching IG posts page:", page, e);
+      break;
+    }
+  }
+
+  // Also fetch reels separately
+  await fetchAllInstagramReels(handle, allVideos);
+
+  return allVideos;
+}
+
+// Fetch ALL Instagram reels
+async function fetchAllInstagramReels(handle: string, allVideos: VideoItem[]): Promise<void> {
+  let maxId: string | null = null;
+  let hasMore = true;
+  const MAX_PAGES = 20;
+  let page = 0;
+  const existingUrls = new Set(allVideos.map(v => v.url));
+
+  while (hasMore && page < MAX_PAGES) {
+    const url = maxId
+      ? `${API_BASE}/v1/instagram/user/reels?handle=${encodeURIComponent(handle)}&max_id=${encodeURIComponent(maxId)}`
+      : `${API_BASE}/v1/instagram/user/reels?handle=${encodeURIComponent(handle)}`;
+
+    try {
+      const json = await fetchWithKey(url);
+      const data = json.data || json;
+      const items = data.items || [];
+
+      for (const wrapper of items) {
+        const item = wrapper.media || wrapper;
+        const reelUrl = item.url || `https://www.instagram.com/reel/${item.code || ""}/`;
+        
+        // Skip duplicates
+        if (existingUrls.has(reelUrl)) continue;
+        existingUrls.add(reelUrl);
+
+        allVideos.push({
+          caption: item.caption?.text || "",
+          views: item.play_count || item.ig_play_count || 0,
+          likes: item.like_count || 0,
+          comments: item.comment_count || 0,
+          shares: item.share_count || item.reshare_count || 0,
+          url: reelUrl,
+          type: "ريلز",
+          createdAt: item.taken_at || 0,
+        });
+      }
+
+      const pagingInfo = data.paging_info || {};
+      maxId = pagingInfo.max_id || null;
+      hasMore = (pagingInfo.more_available === true) && maxId !== null && items.length > 0;
+      page++;
+    } catch (e) {
+      console.error("Error fetching IG reels page:", page, e);
+      break;
+    }
+  }
+}
+
+function computeVideoStats(videos: VideoItem[]) {
+  if (videos.length === 0) {
+    return { avgReelViews: 0, avgReelLikes: 0, avgReelComments: 0, topVideoByViews: null, topVideoByEngagement: null, topVideoTypes: [] };
+  }
 
   let totalViews = 0, totalLikes = 0, totalComments = 0;
   let maxViews = { caption: "", views: 0, url: "" };
   let maxEngagement = { caption: "", engagement: 0, url: "" };
   const typeCounts: Record<string, number> = {};
 
-  items.forEach((item: any) => {
-    const views = item.video_view_count || item.play_count || item.playCount || item.views || 0;
-    const likes = item.edge_media_preview_like?.count || item.like_count || item.likeCount || item.likes || 0;
-    const comments = item.edge_media_to_comment?.count || item.comment_count || item.commentCount || item.comments || 0;
-    const caption = item.edge_media_to_caption?.edges?.[0]?.node?.text || item.caption?.text || item.caption || item.desc || "";
-    const shortcode = item.shortcode || item.code || "";
-    const url = item.url || (shortcode ? `https://www.instagram.com/reel/${shortcode}/` : "");
-    const type = item.__typename || item.media_type || item.type || "unknown";
+  for (const v of videos) {
+    totalViews += v.views;
+    totalLikes += v.likes;
+    totalComments += v.comments;
 
-    totalViews += views;
-    totalLikes += likes;
-    totalComments += comments;
+    const engagement = v.likes + v.comments;
+    if (v.views > maxViews.views) maxViews = { caption: v.caption.slice(0, 80), views: v.views, url: v.url };
+    if (engagement > maxEngagement.engagement) maxEngagement = { caption: v.caption.slice(0, 80), engagement, url: v.url };
 
-    const engagement = likes + comments;
-    if (views > maxViews.views) maxViews = { caption: caption.slice(0, 80), views, url };
-    if (engagement > maxEngagement.engagement) maxEngagement = { caption: caption.slice(0, 80), engagement, url };
+    typeCounts[v.type] = (typeCounts[v.type] || 0) + 1;
+  }
 
-    const label = type === "GraphVideo" || type === "video" || type === 2 ? "فيديو" : type === "GraphImage" || type === "image" || type === 1 ? "صورة" : type === "GraphSidecar" || type === "carousel" || type === 8 ? "كاروسيل" : "أخرى";
-    typeCounts[label] = (typeCounts[label] || 0) + 1;
-  });
-
-  const count = items.length;
+  const count = videos.length;
   const topVideoTypes = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`);
 
   return {
@@ -94,10 +242,10 @@ function extractReelStats(data: any) {
   };
 }
 
-function normalizeTikTok(data: any, handle: string): ProfileData {
+function normalizeTikTok(data: any, handle: string, allVideos: VideoItem[]): ProfileData {
   const user = data.user || data;
   const stats = data.stats || {};
-  const reelStats = extractReelStats(data);
+  const videoStats = computeVideoStats(allVideos);
 
   return {
     platform: "tiktok",
@@ -115,14 +263,16 @@ function normalizeTikTok(data: any, handle: string): ProfileData {
     profileUrl: `https://www.tiktok.com/@${user.uniqueId || handle}`,
     category: user.category || "",
     bioLinks: user.bioLink?.link ? [user.bioLink.link] : [],
-    ...reelStats,
+    ...videoStats,
+    allVideos,
+    totalVideosFetched: allVideos.length,
   };
 }
 
-function normalizeInstagram(data: any, handle: string): ProfileData {
+function normalizeInstagram(data: any, handle: string, allVideos: VideoItem[]): ProfileData {
   const user = data.user || data;
-  const reelStats = extractReelStats(user);
-  
+  const videoStats = computeVideoStats(allVideos);
+
   const bioLinks: string[] = [];
   if (user.bio_links) bioLinks.push(...user.bio_links.map((l: any) => l.url || l));
   else if (user.external_url) bioLinks.push(user.external_url);
@@ -144,35 +294,31 @@ function normalizeInstagram(data: any, handle: string): ProfileData {
     profileUrl: `https://www.instagram.com/${user.username || handle}/`,
     category: user.category_name || user.category || "",
     bioLinks,
-    ...reelStats,
+    ...videoStats,
+    allVideos,
+    totalVideosFetched: allVideos.length,
   };
 }
 
 export async function scrapeProfile(input: string): Promise<ProfileData> {
   const { platform, handle } = parsePlatformAndHandle(input);
 
-  const endpoint = platform === "tiktok"
+  // Fetch profile and all videos in parallel
+  const profileEndpoint = platform === "tiktok"
     ? `${API_BASE}/v1/tiktok/profile?handle=${encodeURIComponent(handle)}`
     : `${API_BASE}/v1/instagram/profile?handle=${encodeURIComponent(handle)}`;
 
-  const response = await fetch(endpoint, {
-    headers: {
-      "x-api-key": API_KEY,
-    },
-  });
+  const [profileJson, allVideos] = await Promise.all([
+    fetchWithKey(profileEndpoint),
+    platform === "tiktok" ? fetchAllTikTokVideos(handle) : fetchAllInstagramPosts(handle),
+  ]);
 
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`فشل في جلب البيانات: ${response.status} - ${err}`);
-  }
-
-  const json = await response.json();
-  const data = json.data || json;
+  const data = profileJson.data || profileJson;
 
   if (platform === "tiktok") {
-    return normalizeTikTok(data, handle);
+    return normalizeTikTok(data, handle, allVideos);
   } else {
-    return normalizeInstagram(data, handle);
+    return normalizeInstagram(data, handle, allVideos);
   }
 }
 
