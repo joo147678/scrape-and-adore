@@ -1,5 +1,5 @@
 import { Brain, Loader2, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ProfileData } from "@/lib/scrapeCreators";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -11,6 +11,7 @@ const AnalysisCard = ({ profile }: AnalysisCardProps) => {
   const [analysis, setAnalysis] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const hasRun = useRef(false);
 
   const runAnalysis = async () => {
     setLoading(true);
@@ -31,20 +32,12 @@ const AnalysisCard = ({ profile }: AnalysisCardProps) => {
     }
   };
 
-  if (!analysis && !loading && !error) {
-    return (
-      <div className="w-full max-w-2xl mx-auto">
-        <button
-          onClick={runAnalysis}
-          className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-gradient-to-r from-primary/20 to-accent/20 border border-primary/30 rounded-xl text-foreground font-semibold hover:from-primary/30 hover:to-accent/30 transition-all duration-300 glow-border"
-        >
-          <Brain className="h-5 w-5 text-primary" />
-          <span>🧠 حلل الاستراتيجية والمحتوى بالذكاء الاصطناعي</span>
-          <Sparkles className="h-4 w-4 text-accent" />
-        </button>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (!hasRun.current) {
+      hasRun.current = true;
+      runAnalysis();
+    }
+  }, []);
 
   if (loading) {
     return (
