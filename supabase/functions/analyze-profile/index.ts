@@ -22,6 +22,22 @@ serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
+    // Build detailed video list for analysis (top 50 by views)
+    const allVideos = profile.allVideos || [];
+    const sortedByViews = [...allVideos].sort((a: any, b: any) => (b.views || 0) - (a.views || 0));
+    const top50 = sortedByViews.slice(0, 50);
+
+    const videoListText = top50.map((v: any, i: number) => 
+      `${i + 1}. "${(v.caption || "").slice(0, 60)}" | نوع: ${v.type} | مشاهدات: ${v.views} | لايكات: ${v.likes} | تعليقات: ${v.comments} | مشاركات: ${v.shares || 0}`
+    ).join("\n");
+
+    // Video type breakdown
+    const typeCounts: Record<string, number> = {};
+    for (const v of allVideos) {
+      typeCounts[v.type] = (typeCounts[v.type] || 0) + 1;
+    }
+    const typeBreakdown = Object.entries(typeCounts).map(([k, v]) => `${k}: ${v}`).join(", ");
+
     const profileSummary = `
 المنصة: ${profile.platform}
 اسم المستخدم: @${profile.username}
@@ -29,33 +45,41 @@ serve(async (req) => {
 الوصف: ${profile.bio || "لا يوجد"}
 المتابعين: ${profile.followers}
 يتابع: ${profile.following}
-المنشورات: ${profile.posts}
-الإعجابات: ${profile.likes || 0}
+إجمالي المنشورات: ${profile.posts}
+الإعجابات الكلية: ${profile.likes || 0}
 التصنيف: ${profile.category || "غير محدد"}
 روابط البايو: ${profile.bioLinks?.join(", ") || "لا يوجد"}
 موثق: ${profile.verified ? "نعم" : "لا"}
-متوسط مشاهدات الريلز: ${profile.avgReelViews || 0}
-متوسط إعجابات الريلز: ${profile.avgReelLikes || 0}
-متوسط تعليقات الريلز: ${profile.avgReelComments || 0}
-أعلى فيديو مشاهدات: ${profile.topVideoByViews ? `${profile.topVideoByViews.caption} (${profile.topVideoByViews.views} مشاهدة)` : "غير متوفر"}
-أعلى فيديو تفاعل: ${profile.topVideoByEngagement ? `${profile.topVideoByEngagement.caption} (${profile.topVideoByEngagement.engagement} تفاعل)` : "غير متوفر"}
-أنواع المحتوى: ${profile.topVideoTypes?.join(", ") || "غير متوفر"}
+
+=== إحصائيات من ${profile.totalVideosFetched || 0} فيديو تم جلبهم ===
+متوسط المشاهدات: ${profile.avgReelViews || 0}
+متوسط الإعجابات: ${profile.avgReelLikes || 0}
+متوسط التعليقات: ${profile.avgReelComments || 0}
+أعلى فيديو مشاهدات: ${profile.topVideoByViews ? `"${profile.topVideoByViews.caption}" (${profile.topVideoByViews.views} مشاهدة)` : "غير متوفر"}
+أعلى فيديو تفاعل: ${profile.topVideoByEngagement ? `"${profile.topVideoByEngagement.caption}" (${profile.topVideoByEngagement.engagement} تفاعل)` : "غير متوفر"}
+توزيع أنواع المحتوى: ${typeBreakdown || "غير متوفر"}
 نسبة التفاعل: ${profile.followers > 0 ? ((profile.avgReelLikes + profile.avgReelComments) / profile.followers * 100).toFixed(2) : 0}%
+
+=== أعلى 50 فيديو بالمشاهدات ===
+${videoListText || "لا توجد بيانات فيديو"}
 `;
 
-    const systemPrompt = `أنت محلل سوشيال ميديا خبير. قم بتحليل بيانات البروفايل التالية وأعطِ تقريراً مفصلاً باللغة العربية.
+    const systemPrompt = `أنت محلل سوشيال ميديا خبير. لديك بيانات كاملة عن حساب بما في ذلك كل الفيديوهات اللي فالاكونت مش بس اللي فال main grid.
 
-التقرير يجب أن يتضمن الأقسام التالية بالضبط:
+قم بتحليل البيانات التالية وأعطِ تقريراً مفصلاً باللغة العربية.
 
-1. **📊 نظرة عامة على الحساب**: ملخص سريع عن الحساب ومكانته
-2. **🎯 استراتيجية المحتوى**: ما هي الاستراتيجية التي يتبعها هذا الحساب؟ (نوع المحتوى، أسلوب النشر، الجمهور المستهدف)
-3. **🔥 تحليل المحتوى الفايرال**: أي نوع محتوى يحقق أعلى تفاعل ولماذا؟ ما العناصر المشتركة في المحتوى الناجح؟
-4. **📈 نقاط القوة**: ما الذي يميز هذا الحساب ويجعله ناجحاً؟
-5. **⚠️ نقاط الضعف والتحسين**: ما الذي يمكن تحسينه لزيادة النمو والتفاعل؟
-6. **💡 توصيات عملية**: 5 نصائح محددة وقابلة للتنفيذ لتحسين الأداء
-7. **⭐ التقييم النهائي**: تقييم من 10 للحساب مع تبرير
+التقرير يجب أن يتضمن الأقسام التالية:
 
-كن دقيقاً ومحدداً في تحليلك. استخدم الأرقام والنسب الموجودة في البيانات.`;
+1. **📊 نظرة عامة على الحساب**: ملخص سريع عن الحساب ومكانته - اذكر عدد الفيديوهات اللي تم تحليلها
+2. **🎯 استراتيجية المحتوى**: ما هي الاستراتيجية التي يتبعها هذا الحساب؟ (نوع المحتوى، أسلوب النشر، الجمهور المستهدف، توزيع أنواع المحتوى)
+3. **🔥 تحليل المحتوى الفايرال**: حلل أعلى الفيديوهات أداءً - ايه المشترك بينهم؟ ليه نجحوا؟ ايه نوع المحتوى اللي بيعمل views أكتر؟
+4. **📉 تحليل المحتوى الضعيف**: ايه الفيديوهات اللي مش بتجيب views؟ ليه؟ وايه الأنماط المشتركة في المحتوى الضعيف؟
+5. **📈 نقاط القوة**: ما الذي يميز هذا الحساب ويجعله ناجحاً؟
+6. **⚠️ نقاط الضعف والتحسين**: ما الذي يمكن تحسينه لزيادة النمو والتفاعل؟
+7. **💡 توصيات عملية**: 7 نصائح محددة وقابلة للتنفيذ لتحسين الأداء بناءً على تحليل كل الفيديوهات
+8. **⭐ التقييم النهائي**: تقييم من 10 للحساب مع تبرير مفصل
+
+كن دقيقاً ومحدداً في تحليلك. استخدم الأرقام والنسب الموجودة في البيانات. اشر لفيديوهات محددة في تحليلك.`;
 
     const response = await fetch(
       "https://ai.gateway.lovable.dev/v1/chat/completions",
@@ -71,7 +95,7 @@ serve(async (req) => {
             { role: "system", content: systemPrompt },
             {
               role: "user",
-              content: `حلل البروفايل التالي:\n${profileSummary}`,
+              content: `حلل البروفايل التالي بالكامل:\n${profileSummary}`,
             },
           ],
         }),
