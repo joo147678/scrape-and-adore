@@ -90,7 +90,7 @@ const Index = () => {
         {loading && (
           <div className="text-center py-16 space-y-4 animate-in fade-in">
             <div className="w-16 h-16 mx-auto rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
-            <p className="text-muted-foreground text-sm">جاري سحب بيانات البروفايل...</p>
+            <p className="text-muted-foreground text-sm">جاري سحب كل بيانات وفيديوهات البروفايل...</p>
           </div>
         )}
 
